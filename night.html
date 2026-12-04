@@ -89,6 +89,14 @@
   </div>
 </div>
 
+<!-- прошлая ночь не закрыта («Встал» не нажимали) -->
+<div id="stale" class="screen">
+  <h1>⚠ Прошлая ночь не закончена</h1>
+  <p id="s-text" style="font-size:17px;line-height:1.5"></p>
+  <button class="main" id="s-close">🌅 Закончить её — отчёт и новая ночь</button>
+  <button id="s-keep">Нет, это всё ещё та же ночь</button>
+</div>
+
 <!-- утро: отчёт -->
 <div id="report" class="screen">
   <h1>🌅 Ночь окончена</h1>
@@ -114,7 +122,8 @@ const DEF = { cv: 2, br: 30, len: 90, from: 2, to: 6, pre: 15, win: 25, step: 5,
 const TEST = [1, 3, 6, 10, 15, 20, 30];          // пробная: минуты от старта
 const AUTO_BACK_MIN = 20;                         // «Проснулся» без кнопок 20 мин → считаем, что снова уснул
 const QUIET_AFTER_BACK_MIN = 0;
-const LATE_SKIP_MIN = 4;                          // страница «спала» дольше — пропущенные вспышки не догоняем
+const STALE_H = 14;                               // ночь старше — спросить, не забыли ли «Встал»
+const LATE_SKIP_MIN = 4;                         // страница «спала» дольше — пропущенные вспышки не догоняем
 const K_CFG = "osn_cfg", K_CUR = "osn_cur", K_UNSENT = "osn_unsent", K_HIST = "osn_hist", K_LAST = "osn_last";
 
 const $ = id => document.getElementById(id);
@@ -189,7 +198,7 @@ async function getLock() {
 }
 document.addEventListener("visibilitychange", () => {
   if (!cur) return;
-  if (document.visibilityState === "visible") { getLock(); ev("показ"); }
+  if (document.visibilityState === "visible") { if (checkStale()) return; getLock(); ev("показ"); }
   else ev("скрыта");                            // страница ушла с экрана — важно для пробной ночи на HyperOS
 });
 
@@ -199,8 +208,9 @@ function ev(name) { if (!cur) return; cur.log.push([sec(now() - cur.lay), name])
 let lastTick = now();
 function tick() {
   const t = now();
-  if (!cur) { lastTick = t; return; }
+  if (!cur || staleShown) { lastTick = t; return; }
   const gap = t - lastTick; lastTick = t;
+  if (document.visibilityState === "visible") cur.seen = t;
   if (gap > 60000) cur.freeze.push([sec(t - gap - cur.lay), sec(gap)]);   // страница замирала
   if (cur.woke.length && isAwake(cur)) {
     const w = cur.woke[cur.woke.length - 1];
@@ -258,9 +268,32 @@ $("b-woke").onclick = () => {
 $("b-back").onclick = () => { cur.back.push({ t: now() }); save(K_CUR, cur); hidePanel(); };
 $("b-up").onclick = $("b-up2").onclick = () => finish();
 
+// ---------------------------------------------------------------- забытая ночь
+let staleShown = false;
+function lastSeen(c) {                            // когда страницу последний раз видели на экране / было событие
+  const ts = [c.seen || 0, c.lay];
+  c.flashes.forEach(s => ts.push(c.lay + s * 1000));
+  c.log.forEach(([s]) => ts.push(c.lay + s * 1000));
+  c.woke.forEach(w => ts.push(w.t)); c.back.forEach(b => ts.push(b.t));
+  return Math.min(Math.max(...ts), now());
+}
+function checkStale() {
+  if (!cur || staleShown || now() - Math.max(cur.lay, cur.stale_ok || 0) < STALE_H * 3600000) return false;
+  staleShown = true;
+  const d = ms => new Date(ms).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  $("s-text").textContent = `Ночь начата ${d(cur.lay)}, «Встал» не нажимали. Последний раз страница была на экране ${d(lastSeen(cur))} — этим временем ночь и закончится.`;
+  show("stale");
+  return true;
+}
+$("s-close").onclick = () => { staleShown = false; finish(lastSeen(cur), true); };
+$("s-keep").onclick = () => {
+  staleShown = false; cur.stale_ok = now(); save(K_CUR, cur); ev("продолжена после вопроса"); lastTick = now();
+  getLock(); show("night"); hidePanel();
+};
+
 // ---------------------------------------------------------------- утро: отчёт
-function finish() {
-  const c = cur, end = now();
+function finish(endAt, stale) {
+  const c = cur, end = endAt || now();
   const s = x => sec(x);
   const data = { v: 1, id: s(c.lay), mode: c.mode, lay: s(c.lay), end: s(end), tz: c.tz, br: c.cfg.br,
                  cfg: [c.cfg.len, c.cfg.from, c.cfg.to, c.cfg.pre, c.cfg.win, c.cfg.step],
@@ -276,7 +309,7 @@ function finish() {
   const text = head + "\n#ночь1 " + JSON.stringify(data);
   const unsent = load(K_UNSENT, []); unsent.push({ id: data.id, head, text }); save(K_UNSENT, unsent.slice(-10));
   const hist = load(K_HIST, []); hist.push(data); save(K_HIST, hist.slice(-60));
-  save(K_LAST, c);                                // для «↩ вернуться в ночь»
+  if (stale) localStorage.removeItem(K_LAST); else save(K_LAST, c);   // для «↩ вернуться в ночь»
   cur = null; localStorage.removeItem(K_CUR);
   if (lock) { lock.release(); lock = null; }
   try { document.fullscreenElement && document.exitFullscreen(); } catch (e) {}
@@ -344,7 +377,8 @@ $("go-test").onclick = () => start("test");
 
 // ---------------------------------------------------------------- старт
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-if (cur) {                                     // страницу перезапустили посреди ночи — продолжаем
+if (cur && checkStale()) {                     // забыли «Встал» — спросить
+} else if (cur) {                              // страницу перезапустили посреди ночи — продолжаем
   cur.log.push([sec(now() - cur.lay), "перезапуск"]); save(K_CUR, cur);
   show("night"); getLock();
 } else openReport();
