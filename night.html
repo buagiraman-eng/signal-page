@@ -60,6 +60,7 @@
     3. «Не беспокоить» включить. Звук не нужен.<br>
     4. После «Лёг» закрепить приложение (Обзор → значок приложения → «Закрепить»).<br>
     Ночью экран чёрный. Коснись — появятся кнопки.</p>
+  <button id="go-power">⚙️ Чтобы телефон не усыпил страницу</button>
   <p class="small" id="caps"></p>
 
   <details><summary>Настройки расписания</summary>
@@ -95,6 +96,26 @@
   <p id="s-text" style="font-size:17px;line-height:1.5"></p>
   <button class="main" id="s-close">🌅 Закончить её — отчёт и новая ночь</button>
   <button id="s-keep">Нет, это всё ещё та же ночь</button>
+</div>
+
+<!-- инструкция: питание (страница сама не может открыть системные настройки — Android не даёт) -->
+<div id="power" class="screen">
+  <h1>⚙️ Чтобы телефон не усыпил страницу</h1>
+  <p style="font-size:17px;line-height:1.55">
+    Один раз настроить (Android, Xiaomi / HyperOS):<br><br>
+    <b>1. Без ограничений для Chrome.</b><br>
+    Долго нажми на значок Chrome на главном экране → «ⓘ О приложении» →
+    «Контроль активности» (или «Экономия энергии») → <b>«Нет ограничений»</b>.<br><br>
+    <b>2. Автозапуск.</b> Там же, в «О приложении» Chrome, включи «Автозапуск».<br><br>
+    <b>3. Замок в недавних.</b> Открой список недавних приложений → удержи карточку Chrome →
+    🔒 «Закрепить». Тогда очистка не закроет его.<br><br>
+    Каждую ночь:<br><br>
+    <b>4. Режим экономии батареи — выключен.</b><br>
+    <b>5. Телефон на зарядке.</b><br><br>
+    <span class="small">Названия пунктов в разных версиях Android немного отличаются.
+      Проверка: если утром в отчёте есть «замирала», значит система всё-таки усыпляла страницу.</span>
+  </p>
+  <button class="main" id="power-back">← Назад</button>
 </div>
 
 <!-- утро: отчёт -->
@@ -371,6 +392,8 @@ Object.entries(F).forEach(([id, k]) => $(id).addEventListener("change", () => {
 }));
 $("cfg-reset").onclick = () => { cfg = Object.assign({}, DEF); save(K_CFG, cfg); openSetup(); };
 $("preview").onclick = () => flash(cfg.br);
+$("go-power").onclick = () => show("power");
+$("power-back").onclick = () => show("setup");
 $("go-night").onclick = () => start("night");
 $("go-nap").onclick = () => start("nap");
 $("go-test").onclick = () => start("test");
