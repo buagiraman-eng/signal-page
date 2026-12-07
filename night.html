@@ -46,6 +46,11 @@
 <!-- вечер: подготовка -->
 <div id="setup" class="screen">
   <h1>🌙 ОС — ночные вспышки</h1>
+  <div id="install" style="display:none">
+    <button id="go-install">📲 Добавить на главный экран</button>
+    <p class="small" id="install-hint" style="display:none">Если окна установки нет: открой эту страницу в Chrome
+      (не внутри Telegram: ⋮ → «Открыть в Chrome»), потом ⋮ → «Добавить на главный экран» или «Установить приложение».</p>
+  </div>
   <div id="unsent"></div>
   <button class="main" id="go-night">🌙 Лёг — ночь</button>
   <div class="row"><button id="go-nap">😴 Дневной сон</button><button id="go-test">🧪 Пробная (30 мин)</button></div>
@@ -395,6 +400,19 @@ Object.entries(F).forEach(([id, k]) => $(id).addEventListener("change", () => {
 $("cfg-reset").onclick = () => { cfg = Object.assign({}, DEF); save(K_CFG, cfg); openSetup(); };
 $("preview").onclick = () => flash(cfg.br);
 $("go-power").onclick = () => show("power");
+// первый запуск по ссылке: кнопка установки; в установленном приложении (полный экран) её нет
+let installEv = null;
+const installed = () => matchMedia("(display-mode: fullscreen)").matches || matchMedia("(display-mode: standalone)").matches;
+if (!installed()) $("install").style.display = "block";
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEv = e; });
+addEventListener("appinstalled", () => { $("install").style.display = "none"; });
+$("go-install").onclick = async () => {
+  if (!installEv) { $("install-hint").style.display = "block"; return; }
+  installEv.prompt();
+  const r = await installEv.userChoice;
+  installEv = null;
+  if (r.outcome === "accepted") $("install").style.display = "none";
+};
 $("power-back").onclick = () => show("setup");
 $("go-night").onclick = () => start("night");
 $("go-nap").onclick = () => start("nap");
